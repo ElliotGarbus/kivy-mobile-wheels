@@ -81,7 +81,7 @@ pyobjus has no iOS CI upstream, so this build path is not upstream-validated.
 [android.kivy]
 repo = "https://github.com/kivy/kivy"
 ref = "master"
-commit = "0f23a55ccc59a55d2e726d079fedcca03c5ca068"
+commit = "6b70fbbeeccf33ca5351597724016a4359a4d74e"
 note = """
 Kivy 3.0 pre-release; unreleased, so pinned by commit. Kept in step with
 [ios.kivy] deliberately — same tree, same stamped version. watch-upstream.yml
