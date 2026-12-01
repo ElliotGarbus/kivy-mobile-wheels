@@ -79,9 +79,9 @@ pyobjus has no iOS CI upstream, so this build path is not upstream-validated.
 # entry so the two platforms can move independently — an Android-only SDL3
 # problem should not force an iOS rebuild.
 [android.kivy]
-repo = "https://github.com/kivy/kivy"
-ref = "master"
-commit = "0f23a55ccc59a55d2e726d079fedcca03c5ca068"
+repo = "https://github.com/ElliotGarbus/kivy"
+ref = "audio-sdl3-first"
+commit = "e084ac90e30956cd82ceab7a79061d1cd205d1bc"
 note = """
 Kivy 3.0 pre-release; unreleased, so pinned by commit. Kept in step with
 [ios.kivy] deliberately — same tree, same stamped version. watch-upstream.yml
