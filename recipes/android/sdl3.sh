@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Assemble the SDL3 family for Android.
 #
-# Unlike SDL2, SDL3 publishes prebuilt Android binaries — but only three of the
-# four are usable. Measured p_align of the published .aar contents:
+# Unlike SDL2, SDL3 publishes prebuilt Android binaries — but SDL3_image's
+# Android preset disables WEBP, so it is built from source below. The remaining
+# published packages have these measured p_align values:
 #
 #   SDL3 3.4.12        0x4000   ok, used as published
-#   SDL3_image 3.4.4   0x4000   ok, used as published
 #   SDL3_mixer 3.2.4   0x4000   ok, used as published
 #   SDL3_ttf 3.2.2     0x1000   NOT 16 KB -> built from source here
 #
@@ -69,7 +69,7 @@ SDL3_MIXER_VERSION="3.2.4"
 SDL3_TTF_VERSION="3.2.2"
 
 SDL3_SHA256="21e60b78542c05afb81df015d0f8f8cb30e57fcafebaf2dbc38cb62ba92d6198"
-SDL3_IMAGE_SHA256="a0d1e27d4529c2bbc3e4ac72d2e6c0dd474b32cfe2586d22c4228a34224d1f57"
+SDL3_IMAGE_SHA256="29751304a13d25ac513f24305fa25b06a6edd9607718c90129b8350d35fc5573"
 SDL3_MIXER_SHA256="b7f9f1ee5162a0492e71941f2cbdc50ec256ef15c0e995ca72c7e519eebd810d"
 # Downloaded for its Java glue and headers only; its libraries are rejected.
 SDL3_TTF_SHA256="48e534daf88eec5c7f0c95fa6ca0e8a5f38f5fc7276824573131cebc403ee14c"
@@ -88,8 +88,9 @@ fetch() {  # fetch <url> <file>
 BASE="https://github.com/libsdl-org"
 fetch "$BASE/SDL/releases/download/release-$SDL3_VERSION/SDL3-devel-$SDL3_VERSION-android.zip" \
       "SDL3-android.zip"
-fetch "$BASE/SDL_image/releases/download/release-$SDL3_IMAGE_VERSION/SDL3_image-devel-$SDL3_IMAGE_VERSION-android.zip" \
-      "SDL3_image-android.zip"
+fetch "$BASE/SDL_image/releases/download/release-$SDL3_IMAGE_VERSION/SDL3_image-$SDL3_IMAGE_VERSION.tar.gz" \
+      "SDL3_image-$SDL3_IMAGE_VERSION.tar.gz"
+echo "$SDL3_IMAGE_SHA256  $SRC/SDL3_image-$SDL3_IMAGE_VERSION.tar.gz" | sha256sum -c -
 fetch "$BASE/SDL_mixer/releases/download/release-$SDL3_MIXER_VERSION/SDL3_mixer-devel-$SDL3_MIXER_VERSION-android.zip" \
       "SDL3_mixer-android.zip"
 fetch "$BASE/SDL_ttf/releases/download/release-$SDL3_TTF_VERSION/SDL3_ttf-devel-$SDL3_TTF_VERSION-android.zip" \
@@ -97,8 +98,48 @@ fetch "$BASE/SDL_ttf/releases/download/release-$SDL3_TTF_VERSION/SDL3_ttf-devel-
 
 echo "==> unwrapping published .aar packages ($ABI)"
 python3 "$HERE/lib/unwrap_sdl3_aar.py" "$SRC/SDL3-android.zip"       "$SDL3_SHA256"       "$PREFIX" "$ABI"
-python3 "$HERE/lib/unwrap_sdl3_aar.py" "$SRC/SDL3_image-android.zip" "$SDL3_IMAGE_SHA256" "$PREFIX" "$ABI"
 python3 "$HERE/lib/unwrap_sdl3_aar.py" "$SRC/SDL3_mixer-android.zip" "$SDL3_MIXER_SHA256" "$PREFIX" "$ABI"
+
+# --- SDL3_image from source, with WEBP ---------------------------------------
+IMAGE_TARBALL="SDL3_image-$SDL3_IMAGE_VERSION.tar.gz"
+[[ -d "$SRC/SDL3_image-$SDL3_IMAGE_VERSION" ]] || tar -xzf "$SRC/$IMAGE_TARBALL" -C "$SRC"
+IMAGE_SRC="$SRC/SDL3_image-$SDL3_IMAGE_VERSION"
+if [[ ! -f "$IMAGE_SRC/external/libwebp/CMakeLists.txt" ]]; then
+  echo "==> fetching SDL3_image vendored libwebp"
+  git clone --depth 1 --branch 1.3.2-SDL --recursive \
+    https://github.com/libsdl-org/libwebp.git "$IMAGE_SRC/external/libwebp"
+fi
+
+echo "==> building SDL3_image $SDL3_IMAGE_VERSION from source ($ABI)"
+IMAGE_BUILD="$BUILD/SDL3_image-$ABI"
+rm -rf "$IMAGE_BUILD"
+cmake -S "$IMAGE_SRC" -B "$IMAGE_BUILD" -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
+  -DANDROID_ABI="$ABI" \
+  -DANDROID_PLATFORM=android-24 \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$PREFIX" \
+  -DBUILD_SHARED_LIBS=ON \
+  -DCMAKE_SHARED_LINKER_FLAGS="$PAGE_FLAGS" \
+  -DCMAKE_MODULE_LINKER_FLAGS="$PAGE_FLAGS" \
+  -DCMAKE_EXE_LINKER_FLAGS="$PAGE_FLAGS" \
+  -DCMAKE_FIND_ROOT_PATH="$PREFIX;$SYSROOT" \
+  -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=BOTH \
+  -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=BOTH \
+  -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH \
+  -DSDL3_DIR="$PREFIX/lib/cmake/SDL3" \
+  -DSDLIMAGE_AVIF=OFF \
+  -DSDLIMAGE_JXL=OFF \
+  -DSDLIMAGE_PNG_LIBPNG=OFF \
+  -DSDLIMAGE_TIF=OFF \
+  -DSDLIMAGE_WEBP=ON \
+  -DSDLIMAGE_DEPS_SHARED=OFF \
+  -DSDLIMAGE_SAMPLES=OFF \
+  -DSDLIMAGE_TESTS=OFF \
+  -DSDLIMAGE_VENDORED=ON
+cmake --build "$IMAGE_BUILD" --parallel
+cmake --install "$IMAGE_BUILD"
+mv -f "$PREFIX/lib/libSDL3_image.so" "$PREFIX/lib/$ABI/libSDL3_image.so"
 
 # ttf: take its headers and Java glue from the release, then discard and
 # rebuild the library. Extracting into a scratch prefix keeps the rejected
