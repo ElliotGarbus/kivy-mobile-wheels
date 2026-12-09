@@ -53,8 +53,9 @@ classes.jar  classes-sources.jar  classes-doc.jar
 ```
 
 So the recipe unwraps zip → aar → prefab, and rearranges into the
-`dist/libs/<abi>` + `dist/include` tree Kivy expects. Both steps are pure
-extraction; nothing is compiled.
+`dist/libs/<abi>` + `dist/include` tree Kivy expects. SDL3_image is the
+exception: its source tarball is built locally because the upstream Android
+preset disables WEBP.
 
 ## 3. **SDL3_ttf's official prebuilt is 4 KB-aligned — it cannot be shipped as-is**
 
@@ -70,8 +71,8 @@ Measured `p_align` of every `PT_LOAD` segment in the published `.aar`s:
 An app linking the published library would build cleanly, pass every other
 check, and then fail to load on any Android 15/16 device with 16 KB pages.
 **So SDL3_ttf is built from source** with `-Wl,-z,max-page-size=16384`, the
-same treatment the whole SDL2 line needed; the other three are used as
-published.
+same treatment the whole SDL2 line needed. SDL3_image is also built from
+source, to enable WEBP; SDL3 and SDL3_mixer remain published binaries.
 
 Worth stating plainly because the plan assumed the opposite: *"SDL3 publishes
 an official prebuilt … which should be cheaper"*. It is cheaper — three of
